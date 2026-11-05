@@ -1,0 +1,19 @@
+# Battl3Bots - bigger maps. Read when the core starts and at every level load (survives server restarts).
+#
+# terrainfull on|off : load ALL of a map's terrain detail on the server (needed for driving outside the stock area)
+#
+# borders <level> <mode> on|off : on  = BotMod's border (the game's own warning + kill): aircraft up to 500 m inside the terrain
+#                                       edge, everyone else on smooth ground connected to the play area; the stock combat area
+#                                       always counts as inside, so it is never tighter than stock
+#                                 off = the stock combat area
+#   <level> and <mode> may be *, a name (XP3_Desert, ConquestLarge0) or a prefix ending in * (Rush*). First match wins.
+#   Example, to give Rush its stock sectors back:   borders * Rush* off   (above the "* *" line)
+#
+# 2026-10-28: the user's call - every map, every mode.
+
+terrainfull on
+
+# co-op missions (server 5) keep their own scripted boundaries - 2026-10-28
+borders COOP_* * off
+
+borders * * on

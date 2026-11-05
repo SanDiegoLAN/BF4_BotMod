@@ -1,0 +1,10 @@
+# BotMod runtime output - never committed
+*.log
+BotModCore.loaded*.dll
+# per-map navigation / survey data: built by the server on first load of each map + mode
+BotMod_nav*_*.bin
+BotMod_map_*.bin
+BotMod_pave_*.bin
+BotMod_trees_*.bin
+BotMod_width_*.bin
+BotMod_mat*_*.bin
