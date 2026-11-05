@@ -6,7 +6,7 @@ Donate to keep the download alive: https://www.patreon.com/SanDiegoLAN/
 AI soldiers ("bots") for the Battlefield 4 dedicated server (ALP "Battlefield 4 Server" folder or bf4play).
 Bots fill the teams and play the mode: Conquest (attack / defend flags in squads), Rush (arm and defuse the
 M-COMs), Obliteration (grab, escort and plant the bomb, defuse it), Team Deathmatch. They fight, spot enemies,
-take cover, revive, resupply, use stairs and ladders, vault and climb ledges. Pilots take vehicles in turn
+take cover, revive, resupply, use stairs, vault and climb ledges. Pilots take vehicles in turn
 (transport helicopter, armour, attack helicopter, armour), drive tanks and aim / fire the main gun and coax,
 and fly helicopters; bots in gunner seats work the seat's gun.
 
