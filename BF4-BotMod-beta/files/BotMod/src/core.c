@@ -297,6 +297,8 @@ static float g_turYaw[MAX_BOTS], g_turPitch[MAX_BOTS]; static unsigned char g_tu
 // Helicopter inputs (inwatch on the user's Z-11, server 1, 2026-11-05): collective up e5a74ae0 / down d2620df7 (0..1), yaw (pedals) 8d79a3e7,
 // pitch d30e818e, roll 3cb631f5 (-1..1), fire 3caf8530. Their signs are learned in the air (heli_fly's calibration).
 static float g_hcUp[MAX_BOTS], g_hcDown[MAX_BOTS], g_hcYaw[MAX_BOTS], g_hcPitch[MAX_BOTS], g_hcRoll[MAX_BOTS]; static unsigned char g_hcOn[MAX_BOTS], g_hcFire[MAX_BOTS];
+static unsigned g_adsUntil[MAX_BOTS], g_adsSince[MAX_BOTS]; static unsigned char g_adsOn[MAX_BOTS]; static int g_adsBad;   // aim down sights: wanted until / up since this frame; no place for the level found
+static void ads_input(int i, void *st);
 static void inject_inputs(char *pl)
 {
     if (g_inWatch && pl == g_inWatch) inwatch_tick(pl);
@@ -304,6 +306,7 @@ static void inject_inputs(char *pl)
     if (i < 0) return;
     void *st = (void *)rd64(pl + 0x14a0);
     if (!st) return;
+    ads_input(i, st);
     if (g_pitchCmdOn[i]) ((SetLevel_t)EXE(RVA_INPUT_SET_LEVEL))(st, 0xd30e818eu, g_pitchCmd[i]);
     if (g_hcOn[i]) {
         ((SetLevel_t)EXE(RVA_INPUT_SET_LEVEL))(st, 0xe5a74ae0u, g_hcUp[i]); ((SetLevel_t)EXE(RVA_INPUT_SET_LEVEL))(st, 0xd2620df7u, g_hcDown[i]);
@@ -5626,6 +5629,29 @@ static int vantage_find(const float *me, const float *tgt, float *out)
     nav_set_max_expanded(250000);
     return 0;
 }
+// Aim down sights. The zoom input (3cb210df) alone does nothing on the server: a player's game also sends a zoom level, +0xa0 in the
+// soldier's part of the input state (0 = hip, 1 = the first sight), and the server takes the sights from that.
+#define IN_ZOOM                0x3cb210dfu
+#define RVA_SOLDIER_INPUT_OFF  0x026113d8   // u32: where the soldier's part begins in the (16-aligned) input state
+#define OFF_SOLDIER_INPUT_ZOOM 0xa0
+#define ADS_MIN_DIST 8.0f                   // nearer than this it fires from the hip
+#define ADS_RAISE    15                     // frames until the sights are up
+static void ads_input(int i, void *st)
+{
+    BotDrive *d = DRIVE(i); char *pl = H->bots[i], *so = player_soldier(pl);
+    int want = g_adsUntil[i] > H->frame && so && soldier_health(so) > 0 && !player_vehicle(pl) && !g_inject[i].n && H->frame - d->swapAt > 45
+               && H->frame >= d->reloadUntil && H->frame >= d->vaultUntil && H->frame >= d->jumpUntil && !(d->mode && d->sprint);
+    for (int k = 0; k < d->nact && k < 5; k++) if (d->act[k] == ACT_GRENADE || d->act[k] == ACT_RELOAD || d->act[k] == ACT_SPRINT) want = 0;
+    uint32_t off = rd32(EXE(RVA_SOLDIER_INPUT_OFF)), lvl;
+    char *z = (char *)(((uint64_t)st + 15) & ~15ull) + off + OFF_SOLDIER_INPUT_ZOOM;
+    g_adsBad = !off || off >= 0x4000 || (off & 7) || !safe_read(z, &lvl, 4) || lvl > 8;
+    if (g_adsBad) { g_adsOn[i] = 0; return; }   // (another server build? they fire from the hip, as before)
+    if (want) ((SetLevel_t)EXE(RVA_INPUT_SET_LEVEL))(st, IN_ZOOM, 1.0f);
+    if (want && !g_adsOn[i]) g_adsSince[i] = H->frame;
+    if (want || lvl) *(uint32_t *)z = want;
+    g_adsOn[i] = want;
+}
+
 static void fight_tick(void)
 {
     for (int i = 0; i < H->botCount; i++) {
@@ -5764,7 +5790,13 @@ static void fight_tick(void)
         }
         int burst = (BOT_CLASS(i) & 3) == 2 && !is_pilot_bot(i) ? 120 : 24;   // BF3: Support LMG bursts 2 s, others 0.4 s; 0.3 s off
         if (onTarget && t > (unsigned)burst + 18) d->burstAt = H->frame, t = 0;
-        d->nact = (onTarget && t < (unsigned)burst) ? 1 : 0;
+        int raising = 0;
+        if (!g_adsBad && sqrtf(dx * dx + dz * dz) > (g_adsOn[i] ? ADS_MIN_DIST - 2.0f : ADS_MIN_DIST) && fabsf(ye) < 0.5f && H->frame - d->seenAt < 45) {
+            g_adsUntil[i] = H->frame + 2;
+            raising = !g_adsOn[i] || H->frame - g_adsSince[i] < ADS_RAISE;
+        }
+        if (raising && onTarget) { d->burstAt = H->frame; t = 0; }   // no round before the sights are up
+        d->nact = (onTarget && !raising && t < (unsigned)burst) ? 1 : 0;
         if (d->nact) d->fireFrames++;
         d->act[0] = ACT_FIRE;
     }
